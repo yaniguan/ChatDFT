@@ -160,6 +160,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_post = sub.add_parser("export", help="10. Export multi-sheet Excel (.xlsx) results workbook")
     p_post.add_argument("--out", default=None, help="Output .xlsx path")
 
+    # 11. GPU-Trained ML Surrogates & Intent Parser
+    p_ml = sub.add_parser("ml", help="11. Hoffman2 GPU-trained GNN surrogates, SCF predictor, and Intent LoRA")
+    ml_sub = p_ml.add_subparsers(dest="ml_cmd", required=True)
+    ml_ads = ml_sub.add_parser("predict-ads", help="Predict adsorption energy E_ads ± σ via SE(3)-Transformer ensemble")
+    ml_ads.add_argument("slab", help="Metal symbol (Pt, Cu, Ir...) or POSCAR/CONTCAR path")
+    ml_ads.add_argument("adsorbate", help="Adsorbate formula (*CO, *OH, *OOH, *H...)")
+    ml_ads.add_argument("--facet", default="111")
+
+    ml_scf = ml_sub.add_parser("diagnose-scf", help="Diagnose VASP OSZICAR SCF sloshing & remaining electronic steps")
+    ml_scf.add_argument("oszicar", help="Path to OSZICAR file or VASP calculation directory")
+    ml_scf.add_argument("--nelm", type=int, default=60)
+    ml_scf.add_argument("--ediff", type=float, default=1e-5)
+
+    ml_int = ml_sub.add_parser("parse-intent", help="Parse catalysis natural-language query into structured IntentSchema")
+    ml_int.add_argument("query", help="Natural-language catalysis research request")
+    ml_int.add_argument("--mode", default="auto", choices=["auto", "lora", "rule"])
+
+    ml_hyp = ml_sub.add_parser("score-hypothesis", help="Score trimodal InfoNCE alignment of hypothesis, graph, and ΔG")
+    ml_hyp.add_argument("hypothesis", help="Mechanistic hypothesis statement")
+    ml_hyp.add_argument("--intermediates", nargs="+", required=True)
+    ml_hyp.add_argument("--dg", nargs="+", type=float, required=True)
+
+    ml_sub.add_parser("benchmarks", help="Display Hoffman2 GPU training benchmark metrics")
+
     # UI & Server Launchers
     p_ui = sub.add_parser("ui", help="Launch interactive Streamlit Workbench (zero DB setup required)")
     p_ui.add_argument("--port", type=int, default=8501)
@@ -312,6 +336,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif args.cmd == "export":
         xlsx = dft.export_excel(args.out)
         print(json.dumps({"excel_path": str(xlsx)}, indent=2))
+
+    elif args.cmd == "ml":
+        if args.ml_cmd == "predict-ads":
+            print(json.dumps(dft.predict_adsorption(args.slab, args.adsorbate, facet=args.facet), indent=2))
+        elif args.ml_cmd == "diagnose-scf":
+            print(json.dumps(dft.diagnose_scf(args.oszicar, nelm=args.nelm, ediff=args.ediff), indent=2))
+        elif args.ml_cmd == "parse-intent":
+            print(json.dumps(dft.parse_intent(args.query, mode=args.mode), indent=2, ensure_ascii=False))
+        elif args.ml_cmd == "score-hypothesis":
+            print(json.dumps(dft.score_hypothesis(args.hypothesis, args.intermediates, args.dg), indent=2))
+        elif args.ml_cmd == "benchmarks":
+            print(json.dumps(dft.ml_benchmarks(), indent=2))
 
     elif args.cmd == "ui":
         app_path = REPO_ROOT / "client" / "app.py"

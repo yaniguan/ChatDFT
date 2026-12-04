@@ -35,13 +35,17 @@ class ConnectionProfile(BaseModel):
     project_base: str = ""
 
     # Cluster scheduler fields
-    scheduler: Literal["uge", "sge", "slurm", "pbs", "none"] = "uge"
+    scheduler: Literal["uge", "sge", "slurm", "pbs", "none"] = "slurm"
     account: str = ""
     partition: str = ""
     qos: str = ""
+    gres: str = ""
+    constraint: str = ""
+    mem: str = ""
     pe: str = "dc*"
     nodes: int = 1
     ntasks: int = 32
+    cpus_per_task: int = 1
     h_data: str = "4G"
     h_vmem: str = "16G"
     mem_per_cpu: str = "4G"

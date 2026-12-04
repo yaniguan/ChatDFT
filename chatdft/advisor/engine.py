@@ -8,6 +8,7 @@ from typing import Any, Dict, List
 
 import ase.formula
 
+from chatdft.ml import diagnose_scf_trajectory
 from chatdft.storage import ProjectStore
 from chatdft.vasp import diagnose_failed_outcar, read_text_maybe_gz
 
@@ -47,23 +48,38 @@ class ProjectAdvisor:
         for j in jobs:
             if j.status in ("failed", "error_queued", "unconverged"):
                 fixes = []
+                scf_diag = None
                 if j.local_dir:
-                    oc_txt = read_text_maybe_gz(Path(j.local_dir) / "OUTCAR")
+                    jdir = Path(j.local_dir)
+                    oc_txt = read_text_maybe_gz(jdir / "OUTCAR")
                     if oc_txt:
                         fixes = diagnose_failed_outcar(oc_txt)
-                msg = j.error_message or (
-                    fixes[0]["explanation"] if fixes else f"Job status is '{j.status}' — inspect OUTCAR/job.err."
-                )
-                patch = fixes[0]["incar_patches"] if fixes else {"ALGO": "All", "AMIX": 0.1, "BMIX": 0.0001}
-                alerts.append(
-                    {
-                        "severity": "error",
-                        "job_id": j.job_id,
-                        "title": f"{j.label or j.job_id} ({j.status})",
-                        "detail": msg,
-                        "recommended_fix": patch,
-                    }
-                )
+                    if (jdir / "OSZICAR").is_file():
+                        d_scf = diagnose_scf_trajectory(jdir / "OSZICAR")
+                        if d_scf.get("diagnosis") not in ("no_scf_data", None):
+                            scf_diag = d_scf
+                if fixes:
+                    msg = fixes[0]["explanation"]
+                    patch = fixes[0]["incar_patches"]
+                elif scf_diag and scf_diag["diagnosis"] != "healthy":
+                    msg = (
+                        f"SCF Neural+FFT diagnosis: `{scf_diag['diagnosis']}` "
+                        f"(confidence={scf_diag['confidence']:.2f}, est_remaining_steps={scf_diag['estimated_remaining_steps']})."
+                    )
+                    patch = scf_diag["recommended_incar_patch"] or {"ALGO": "All", "AMIX": 0.1, "BMIX": 0.0001}
+                else:
+                    msg = j.error_message or f"Job status is '{j.status}' — inspect OUTCAR/job.err."
+                    patch = {"ALGO": "All", "AMIX": 0.1, "BMIX": 0.0001}
+                alert_entry: Dict[str, Any] = {
+                    "severity": "error",
+                    "job_id": j.job_id,
+                    "title": f"{j.label or j.job_id} ({j.status})",
+                    "detail": msg,
+                    "recommended_fix": patch,
+                }
+                if scf_diag is not None:
+                    alert_entry["scf_diagnosis"] = scf_diag
+                alerts.append(alert_entry)
 
             # 2. Check imaginary frequencies on minima vs transition states
             if j.status == "completed" and j.calc_type in ("mol_opt_freq", "ads_freq", "freq"):

@@ -37,6 +37,12 @@ symm = [
 llm = [
     "openai>=1.0.0,<2.0",
 ]
+ml = [
+    "torch>=2.1.0",
+    "transformers>=4.40.0",
+    "peft>=0.10.0",
+    "accelerate>=0.28.0",
+]
 dev = [
     "pytest>=7.4.0",
     "pytest-asyncio>=0.21.0",
@@ -47,7 +53,7 @@ dev = [
 chatdft = "chatdft.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["chatdft*", "science*", "server*", "client*"]
+include = ["chatdft*", "science*", "training*", "server*", "client*"]
 
 [build-system]
 requires = ["setuptools>=68.0"]
@@ -55,6 +61,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 110

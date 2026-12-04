@@ -143,13 +143,21 @@ class ClusterBackend(ComputeBackend):
                     "#SBATCH --error=%j.err",
                 ]
             )
+            if p.cpus_per_task and p.cpus_per_task > 1:
+                lines.append(f"#SBATCH --cpus-per-task={p.cpus_per_task}")
             if p.account:
                 lines.append(f"#SBATCH --account={p.account}")
             if p.partition:
                 lines.append(f"#SBATCH --partition={p.partition}")
             if p.qos:
                 lines.append(f"#SBATCH --qos={p.qos}")
-            if p.mem_per_cpu:
+            if p.gres:
+                lines.append(f"#SBATCH --gres={p.gres}")
+            if p.constraint:
+                lines.append(f"#SBATCH --constraint={p.constraint}")
+            if p.mem:
+                lines.append(f"#SBATCH --mem={p.mem}")
+            elif p.mem_per_cpu:
                 lines.append(f"#SBATCH --mem-per-cpu={p.mem_per_cpu}")
             np_var = "${SLURM_NTASKS:-" + str(slots) + "}"
             jid_var = "${SLURM_JOB_ID:-local}"

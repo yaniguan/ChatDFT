@@ -1,0 +1,135 @@
+{
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "gpu_name": "NVIDIA L40S",
+  "vram_total_gb": 44.39,
+  "peak_vram_allocated_gb": 20.99,
+  "precision": "bfloat16",
+  "lora_config": {
+    "r": 16,
+    "alpha": 32,
+    "dropout": 0.05,
+    "trainable_params": 40370176,
+    "total_params": 7655986688
+  },
+  "dataset": {
+    "train_examples": 1600,
+    "val_examples": 200,
+    "eval_cases": 30
+  },
+  "train_wall_time_s": 3606.6,
+  "train_history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.05581,
+      "val_loss": 0.00306
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.00178,
+      "val_loss": 0.00175
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.00109,
+      "val_loss": 0.0015
+    }
+  ],
+  "benchmark_comparison": {
+    "gpt4o_mini_baseline": {
+      "field_accuracy": 0.8258,
+      "critical_em_rate": 0.4333,
+      "per_field_accuracy": {
+        "stage": 0.6333,
+        "area": 0.9,
+        "substrate": 0.68,
+        "facet": 0.9412,
+        "reactant": 0.8571,
+        "product": 1.0,
+        "conditions.pH": 1.0,
+        "conditions.potential_V_vs_RHE": 1.0,
+        "conditions.temperature": 1.0,
+        "conditions.pressure": 1.0,
+        "conditions.electrolyte": 0.0
+      }
+    },
+    "qwen25_7b_zero_shot": {
+      "n_cases": 30,
+      "field_accuracy": 0.8258,
+      "critical_em_rate": 0.6,
+      "per_field_accuracy": {
+        "stage": 0.8333,
+        "area": 0.9,
+        "substrate": 0.64,
+        "facet": 0.7059,
+        "reactant": 0.8095,
+        "product": 1.0,
+        "conditions.pH": 1.0,
+        "conditions.potential_V_vs_RHE": 1.0,
+        "conditions.temperature": 1.0,
+        "conditions.pressure": 1.0,
+        "conditions.electrolyte": 0.0
+      },
+      "area_confusion": {
+        "electrochemistry": {
+          "electrochemistry": 9,
+          "heterogeneous_catalysis": 1
+        },
+        "thermal_catalysis": {
+          "thermal_catalysis": 5,
+          "heterogeneous_catalysis": 1
+        },
+        "homogeneous_catalysis": {
+          "homogeneous_catalysis": 2,
+          "heterogeneous_catalysis": 1
+        },
+        "photocatalysis": {
+          "photocatalysis": 3
+        },
+        "heterogeneous_catalysis": {
+          "heterogeneous_catalysis": 8
+        }
+      },
+      "n_failures": 12,
+      "eval_time_s": 320.11
+    },
+    "qwen25_7b_chatdft_lora": {
+      "n_cases": 30,
+      "field_accuracy": 0.9742,
+      "critical_em_rate": 0.9,
+      "per_field_accuracy": {
+        "stage": 1.0,
+        "area": 1.0,
+        "substrate": 0.88,
+        "facet": 1.0,
+        "reactant": 1.0,
+        "product": 1.0,
+        "conditions.pH": 1.0,
+        "conditions.potential_V_vs_RHE": 0.8571,
+        "conditions.temperature": 1.0,
+        "conditions.pressure": 1.0,
+        "conditions.electrolyte": 1.0
+      },
+      "area_confusion": {
+        "electrochemistry": {
+          "electrochemistry": 10
+        },
+        "thermal_catalysis": {
+          "thermal_catalysis": 6
+        },
+        "homogeneous_catalysis": {
+          "homogeneous_catalysis": 3
+        },
+        "photocatalysis": {
+          "photocatalysis": 3
+        },
+        "heterogeneous_catalysis": {
+          "heterogeneous_catalysis": 8
+        }
+      },
+      "n_failures": 3,
+      "eval_time_s": 261.08
+    }
+  },
+  "beats_gpt4o_mini_baseline": true,
+  "adapter_remote_path": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models/intent_lora/qwen25_7b_intent_adapter"
+}
