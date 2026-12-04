@@ -579,7 +579,9 @@ class TrainableGrounder:
     Requires PyTorch. Falls back to HypothesisGrounder if unavailable.
     """
 
-    def __init__(self, d_embed: int = 64, temperature: float = 0.07, device: Optional[str] = None):
+    _NGRAM_BINS = 64
+
+    def __init__(self, d_embed: int = 128, temperature: float = 0.07, device: Optional[str] = None):
         if not _HAS_TORCH:
             raise ImportError("PyTorch required for TrainableGrounder")
 
@@ -587,26 +589,64 @@ class TrainableGrounder:
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self._base_grounder = HypothesisGrounder(d_embed=d_embed, temperature=temperature)
 
-        # Learnable projection heads (replace frozen random projections)
-        d_text_in = _VOCAB_SIZE + 5  # BoW features
-        d_graph_in = _VOCAB_SIZE + 5  # species + global
-        d_energy_in = 16 + 6  # padded dG + scalar features
+        # Learnable projection heads (BoW + hashed chemistry n-grams + structural/energetic scalars)
+        d_text_in = _VOCAB_SIZE + self._NGRAM_BINS + 9
+        d_graph_in = _VOCAB_SIZE + self._NGRAM_BINS + 6
+        d_energy_in = 16 + 8
 
-        self._text_proj = nn.Sequential(nn.Linear(d_text_in, 128), nn.ReLU(), nn.Linear(128, d_embed)).to(self.device)
-        self._graph_proj = nn.Sequential(nn.Linear(d_graph_in, 128), nn.ReLU(), nn.Linear(128, d_embed)).to(self.device)
-        self._energy_proj = nn.Sequential(nn.Linear(d_energy_in, 128), nn.ReLU(), nn.Linear(128, d_embed)).to(self.device)
+        self._text_proj = nn.Sequential(
+            nn.Linear(d_text_in, 192),
+            nn.LayerNorm(192),
+            nn.SiLU(),
+            nn.Linear(192, d_embed),
+        ).to(self.device)
+        self._graph_proj = nn.Sequential(
+            nn.Linear(d_graph_in, 192),
+            nn.LayerNorm(192),
+            nn.SiLU(),
+            nn.Linear(192, d_embed),
+        ).to(self.device)
+        self._energy_proj = nn.Sequential(
+            nn.Linear(d_energy_in, 192),
+            nn.LayerNorm(192),
+            nn.SiLU(),
+            nn.Linear(192, d_embed),
+        ).to(self.device)
         # Learnable temperature
         self._log_tau = nn.Parameter(torch.tensor(math.log(temperature), device=self.device))
 
+    @classmethod
+    def _chem_ngram_vec(cls, tokens: List[str]) -> np.ndarray:
+        vec = np.zeros(cls._NGRAM_BINS, dtype=np.float32)
+        for raw in tokens:
+            clean = raw.lower().strip(".,:;()[] ")
+            if not clean:
+                continue
+            padded = f"<{clean}>"
+            for k in range(max(1, len(padded) - 2)):
+                tri = padded[k : k + 3]
+                idx = int(hashlib.md5(tri.encode("utf-8")).hexdigest()[:8], 16) % cls._NGRAM_BINS
+                vec[idx] += 1.0
+        norm = float(np.linalg.norm(vec))
+        return vec / norm if norm > 1e-8 else vec
+
     def _extract_text_features(self, hypothesis: str) -> np.ndarray:
-        """Extract raw BoW features (before projection)."""
+        """Extract BoW + hashed chemistry character-3gram + domain/kinetics features."""
         text_lower = hypothesis.lower()
         species_oh = np.zeros(_VOCAB_SIZE, dtype=np.float32)
         for i, tok in enumerate(_SPECIES_VOCAB):
             if tok.lower() in text_lower:
                 species_oh[i] = 1.0
-        n_surface = sum(1 for v in ["surface", "slab", "facet", "111", "100", "110"] if v in text_lower)
-        n_pcet = sum(1 for v in ["h+", "e-", "proton", "electron", "pcet"] if v in text_lower)
+        words = [w for w in hypothesis.replace("->", " ").replace("/", " ").split() if len(w) >= 2]
+        ngrams = self._chem_ngram_vec(words)
+        n_surface = sum(1 for v in ["surface", "slab", "facet", "111", "100", "110", "211", "0001"] if v in text_lower)
+        n_pcet = sum(1 for v in ["h+", "e-", "proton", "electron", "pcet", "rhe"] if v in text_lower)
+        domain_flags = [
+            float(any(k in text_lower for k in ("co2", "co2rr", "cho", "cooh", "methane", "methanol"))),
+            float(any(k in text_lower for k in ("her", "hydrogen evolution", "volmer"))),
+            float(any(k in text_lower for k in ("oer", "oxygen evolution", "water oxidation", "iro2", "ruo2"))),
+            float(any(k in text_lower for k in ("nrr", "nitrogen", "ammonia", "nnh", "nh3"))),
+        ]
         extras = np.array(
             [
                 float(len(text_lower)) / 500.0,
@@ -614,51 +654,59 @@ class TrainableGrounder:
                 float(n_surface) / 6.0,
                 float(n_pcet) / 5.0,
                 float("*" in hypothesis),
+                *domain_flags,
             ],
             dtype=np.float32,
         )
-        return np.concatenate([species_oh, extras])
+        return np.concatenate([species_oh, ngrams, extras])
 
     def _extract_graph_features(self, network: ReactionNetwork) -> np.ndarray:
-        """Extract raw graph features (before projection)."""
+        """Extract species BoW + hashed intermediate n-grams + normalized pathway topology."""
         species_oh = np.zeros(_VOCAB_SIZE, dtype=np.float32)
         for sp in network.intermediates:
             species_oh[_species_idx(sp)] += 1.0
         if network.intermediates:
             species_oh /= len(network.intermediates)
+        ngrams = self._chem_ngram_vec(list(network.intermediates))
         n_steps = len(network.steps)
+        n_inter = len(network.intermediates)
         n_ec = sum(s.is_electrochemical for s in network.steps)
+        has_c = float(any("c" in sp.lower() and "co3" not in sp.lower() and "con4" not in sp.lower() for sp in network.intermediates))
         global_feat = np.array(
             [
-                n_steps / max(n_steps, 1),
+                n_steps / 10.0,
                 n_ec / max(n_steps, 1),
                 len(network.ts_edges) / max(n_steps, 1),
-                len(network.intermediates) / max(len(network.intermediates), 1),
+                n_inter / 10.0,
                 float("*" in network.intermediates),
+                has_c,
             ],
             dtype=np.float32,
         )
-        return np.concatenate([species_oh, global_feat])
+        return np.concatenate([species_oh, ngrams, global_feat])
 
     def _extract_energy_features(self, dG_profile: List[float]) -> np.ndarray:
-        """Extract raw energy features (before projection)."""
+        """Extract padded dG sequence + thermodynamic/RDS descriptors."""
         seq_len = 16
         arr = np.array(dG_profile, dtype=np.float32)
-        # Pad/truncate to seq_len
         if len(arr) < seq_len:
             padded = np.zeros(seq_len, dtype=np.float32)
             padded[: len(arr)] = arr
         else:
             padded = arr[:seq_len]
-        # Scalar features
+        diffs = np.diff(arr) if len(arr) > 1 else np.zeros(1, dtype=np.float32)
+        rds_rel_pos = float(np.argmax(diffs)) / max(len(diffs), 1)
+        n_endo = float(np.sum(diffs > 0.0)) / max(len(diffs), 1)
         scalars = np.array(
             [
                 float(np.min(arr)),
                 float(np.max(arr)),
-                float(np.max(np.diff(arr))) if len(arr) > 1 else 0.0,
-                float(np.min(np.diff(arr))) if len(arr) > 1 else 0.0,
-                float(len(arr)) / 20.0,
+                float(np.max(diffs)),
+                float(np.min(diffs)),
+                float(len(arr)) / 10.0,
                 float(arr[-1]) if len(arr) > 0 else 0.0,
+                rds_rel_pos,
+                n_endo,
             ],
             dtype=np.float32,
         )
@@ -753,18 +801,28 @@ class TrainableGrounder:
 
                 t_emb, g_emb, p_emb = self._encode_batch(hypotheses, networks, dG_profiles)
 
-                # InfoNCE loss: text → graph
-                tau = self._log_tau.exp()
-                sim_tg = t_emb @ g_emb.T / tau
-                labels = torch.arange(len(batch_idx), dtype=torch.long, device=self.device)
-                loss_tg = _F.cross_entropy(sim_tg, labels)
+                # Mask off-diagonal false negatives sharing the exact same reaction network intermediates
+                B_cur = len(batch_idx)
+                sigs = [tuple(n.intermediates) for n in networks]
+                false_neg = torch.zeros((B_cur, B_cur), dtype=torch.bool, device=self.device)
+                for ii in range(B_cur):
+                    for jj in range(B_cur):
+                        if ii != jj and sigs[ii] == sigs[jj]:
+                            false_neg[ii, jj] = True
 
-                # InfoNCE loss: text → energy (if available)
+                tau = self._log_tau.exp().clamp(0.04, 0.40)
+                labels = torch.arange(B_cur, dtype=torch.long, device=self.device)
+
+                sim_tg = (t_emb @ g_emb.T / tau).masked_fill(false_neg, -1e4)
+                loss_tg = 0.5 * (_F.cross_entropy(sim_tg, labels) + _F.cross_entropy(sim_tg.T, labels))
+
                 loss = loss_tg
                 if p_emb is not None:
-                    sim_tp = t_emb @ p_emb.T / tau
-                    loss_tp = _F.cross_entropy(sim_tp, labels)
-                    loss = 0.6 * loss_tg + 0.4 * loss_tp
+                    sim_tp = (t_emb @ p_emb.T / tau).masked_fill(false_neg, -1e4)
+                    sim_gp = (g_emb @ p_emb.T / tau).masked_fill(false_neg, -1e4)
+                    loss_tp = 0.5 * (_F.cross_entropy(sim_tp, labels) + _F.cross_entropy(sim_tp.T, labels))
+                    loss_gp = 0.5 * (_F.cross_entropy(sim_gp, labels) + _F.cross_entropy(sim_gp.T, labels))
+                    loss = 0.45 * loss_tg + 0.35 * loss_tp + 0.20 * loss_gp
 
                 optimizer.zero_grad()
                 loss.backward()
@@ -796,10 +854,11 @@ class TrainableGrounder:
             sim_tg = float((t_emb[0] * g_emb[0]).sum())
             if p_emb is not None:
                 sim_tp = float((t_emb[0] * p_emb[0]).sum())
-                raw = 0.6 * sim_tg + 0.4 * sim_tp
+                sim_gp = float((g_emb[0] * p_emb[0]).sum())
+                raw = 0.45 * sim_tg + 0.35 * sim_tp + 0.20 * sim_gp
             else:
                 raw = sim_tg
-        tau = float(self._log_tau.detach().exp())
+        tau = float(self._log_tau.detach().exp().clamp(0.04, 0.40))
         return float(_sigmoid(raw / tau))
 
     def compute_auc(
