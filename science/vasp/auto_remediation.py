@@ -379,20 +379,52 @@ POTCAR_ENMAX = {
     "Ta": 224,
 }
 
-# Two-step workflow dependencies
+# Workflow dependencies: only non-SCF band/DOS steps use ICHARG=11 after an SCF step.
+# Bader (LAECHG=True), COHP/LOBSTER (ISYM=-1, LWAVE=True), ELF (LELF=True, NCORE=1),
+# and Work Function (LVHAR=True) are self-consistent SCF runs (ICHARG=2 or 0).
 WORKFLOW_DEPS = {
-    "dos": {"requires": ["CHGCAR"], "prereq_params": {"LCHARG": True, "LWAVE": True}},
-    "pdos": {"requires": ["CHGCAR"], "prereq_params": {"LCHARG": True, "LWAVE": True}},
-    "band": {"requires": ["CHGCAR"], "prereq_params": {"LCHARG": True, "LWAVE": True}},
-    "elf": {"requires": ["WAVECAR"], "prereq_params": {"LWAVE": True}, "own_params": {"NCORE": 1}},
-    "cohp": {"requires": ["WAVECAR"], "prereq_params": {"LWAVE": True}, "own_params": {"ISYM": -1}},
-    "work_function": {"requires": [], "own_params": {"LVHAR": True, "LDIPOL": True, "IDIPOL": 3}},
-    "bader": {
+    "dos": {
         "requires": ["CHGCAR"],
-        "prereq_params": {"LCHARG": True},
-        "own_params": {"LAECHG": True, "PREC": "Accurate", "LREAL": False},
+        "prereq_params": {"LCHARG": True, "LWAVE": True},
+        "own_params": {"ICHARG": 11, "ISMEAR": -5, "LORBIT": 11, "NEDOS": 3001},
     },
-    "cdd": {"requires": ["CHGCAR"], "prereq_params": {"LCHARG": True}},
+    "pdos": {
+        "requires": ["CHGCAR"],
+        "prereq_params": {"LCHARG": True, "LWAVE": True},
+        "own_params": {"ICHARG": 11, "ISMEAR": -5, "LORBIT": 11, "NEDOS": 3001},
+    },
+    "band": {
+        "requires": ["CHGCAR"],
+        "prereq_params": {"LCHARG": True, "LWAVE": True},
+        "own_params": {"ICHARG": 11, "ISMEAR": 0, "SIGMA": 0.05, "LORBIT": 11},
+    },
+    "elf": {
+        "requires": [],
+        "own_params": {"ISTART": 0, "ICHARG": 2, "LELF": True, "NCORE": 1, "PREC": "Accurate"},
+    },
+    "cohp": {
+        "requires": [],
+        "own_params": {"ISTART": 0, "ICHARG": 2, "ISYM": -1, "LWAVE": True, "LORBIT": 11},
+    },
+    "work_function": {
+        "requires": [],
+        "own_params": {"ISTART": 0, "ICHARG": 2, "LVHAR": True, "LDIPOL": True, "IDIPOL": 3},
+    },
+    "bader": {
+        "requires": [],
+        "own_params": {
+            "ISTART": 0,
+            "ICHARG": 2,
+            "LAECHG": True,
+            "LCHARG": True,
+            "PREC": "Accurate",
+            "LREAL": False,
+        },
+    },
+    "cdd": {
+        "requires": [],
+        "own_params": {"ISTART": 0, "ICHARG": 2, "LCHARG": True},
+    },
 }
 
 
