@@ -13,3 +13,4 @@ local_runs/
 harnesses/
 *.log
 *.traj
+*.safetensors

@@ -13,25 +13,56 @@ from chatdft.backends.ssh_transport import SSHTransport
 from chatdft.config import ConnectionManager
 
 
-def test_default_hoffman2_uge_profile_and_script() -> None:
+def test_default_hoffman2_slurm_gpu_and_legacy_uge_profiles() -> None:
     cm = ConnectionManager()
+
+    # 1. Default `hoffman2` profile -> UCLA Hoffman2 OARC SLURM CPU
     prof = cm.get_profile("hoffman2")
     assert prof.type == "cluster"
-    assert prof.scheduler == "uge"
-    assert prof.host == "hoffman2.idre.ucla.edu"
+    assert prof.scheduler == "slurm"
+    assert prof.host == "hoffman2.oarc.ucla.edu"
     assert prof.user == "yaniguan"
+    assert prof.account == "pi_sautet"
 
-    backend = cm.get_backend("hoffman2")
-    script = backend.render_job_script(job_name="pt111_co", run_commands=["python ase_run.py"], ntasks=32)
-    assert "#$ -cwd" in script
-    assert "#$ -pe dc* 32" in script
-    assert "h_data=4G,h_vmem=16G,h_rt=24:00:00" in script
-    assert "module add intel/17.0.7" in script
-    assert "VASP_PP_PATH" in script
-    assert "vasp_std_vtst_sol" in script
-    assert "_chatdft_exit.json" in script
-    assert "#PBS" not in script
-    assert "#SBATCH" not in script
+    slurm_cpu = cm.get_backend("hoffman2").render_job_script(
+        job_name="pt111_co", run_commands=["python ase_run.py"], ntasks=24
+    )
+    assert "#SBATCH --account=pi_sautet" in slurm_cpu
+    assert "#SBATCH --partition=pi_shared" in slurm_cpu
+    assert "#SBATCH --qos=pi_shared24" in slurm_cpu
+    assert "VASP_PP_PATH" in slurm_cpu
+    assert "vasp_std_vtst_sol" in slurm_cpu
+    assert "_chatdft_exit.json" in slurm_cpu
+    assert "#$ -cwd" not in slurm_cpu
+
+    # 2. `hoffman2-gpu` & `hoffman2-highp-gpu` -> SLURM GPU profiles with --gres=gpu:1
+    gpu_sh = cm.get_backend("hoffman2-gpu").render_job_script(
+        job_name="qwen_lora_gpu", run_commands=["python train_qwen_intent_lora_gpu.py"]
+    )
+    assert "#SBATCH --gres=gpu:1" in gpu_sh
+    assert "#SBATCH --cpus-per-task=8" in gpu_sh
+    assert "#SBATCH --mem=64G" in gpu_sh
+    assert "#SBATCH --constraint=" in gpu_sh
+
+    highp_sh = cm.get_backend("hoffman2-highp-gpu").render_job_script(
+        job_name="sautet_l40s", run_commands=["nvidia-smi"]
+    )
+    assert "#SBATCH --partition=pi_sautet" in highp_sh
+    assert "#SBATCH --qos=highp" in highp_sh
+    assert "#SBATCH --gres=gpu:1" in highp_sh
+
+    # 3. `hoffman2-uge` -> Legacy UCLA Hoffman2 UGE (qsub/qstat)
+    uge_prof = cm.get_profile("hoffman2-uge")
+    assert uge_prof.scheduler == "uge"
+    assert uge_prof.host == "hoffman2.idre.ucla.edu"
+    uge_sh = cm.get_backend("hoffman2-uge").render_job_script(
+        job_name="pt111_co", run_commands=["python ase_run.py"], ntasks=32
+    )
+    assert "#$ -cwd" in uge_sh
+    assert "#$ -pe dc* 32" in uge_sh
+    assert "h_data=4G,h_vmem=16G,h_rt=24:00:00" in uge_sh
+    assert "module add intel/17.0.7" in uge_sh
+    assert "#SBATCH" not in uge_sh
 
 
 def test_import_cluster_cloud_k8s_configs_and_k8s_manifest(tmp_path: Path) -> None:

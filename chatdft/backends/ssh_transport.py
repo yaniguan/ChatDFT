@@ -86,12 +86,16 @@ class SSHTransport:
         check: bool = False,
     ) -> Tuple[int, bytes, bytes]:
         """Execute a bash command on the remote host and return (returncode, stdout_bytes, stderr_bytes)."""
-        wrapped = f"bash -lc {shlex.quote(remote_cmd)}"
-        cmd = self._ssh_base_cmd() + [wrapped]
+        wrapped = f"bash -c {shlex.quote(remote_cmd)}"
+        base = self._ssh_base_cmd()
+        if stdin_bytes is None:
+            base = [base[0], "-n", *base[1:]]
+        cmd = base + [wrapped]
         try:
             proc = subprocess.run(
                 cmd,
                 input=stdin_bytes,
+                stdin=subprocess.DEVNULL if stdin_bytes is None else None,
                 capture_output=True,
                 timeout=timeout or self.timeout,
                 check=False,
@@ -134,7 +138,7 @@ class SSHTransport:
             connect_kw["key_filename"] = str(Path(self.profile.identity_file).expanduser())
         client.connect(**connect_kw)
         try:
-            stdin, stdout, stderr = client.exec_command(f"bash -lc {shlex.quote(remote_cmd)}", timeout=timeout)
+            stdin, stdout, stderr = client.exec_command(f"bash -c {shlex.quote(remote_cmd)}", timeout=timeout)
             if stdin_bytes is not None:
                 stdin.write(stdin_bytes)
                 stdin.flush()

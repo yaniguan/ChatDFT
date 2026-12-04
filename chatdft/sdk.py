@@ -12,6 +12,13 @@ from chatdft.archive import ArchiveManager
 from chatdft.backends.base import ConnectionCheck
 from chatdft.config import ConnectionManager
 from chatdft.harness import export_agent_harness
+from chatdft.ml import (
+    diagnose_scf_trajectory,
+    load_training_benchmarks,
+    parse_intent_query,
+    predict_adsorption_energy,
+    score_hypothesis_alignment,
+)
 from chatdft.postprocess import (
     evaluate_che_pathway,
     export_project_excel,
@@ -316,3 +323,46 @@ class ChatDFT:
     @staticmethod
     def format_latex(rows: Sequence[Dict[str, Any]], columns: Sequence[str], **kwargs: Any) -> str:
         return format_latex_booktabs(rows, columns, **kwargs)
+
+    # ── 11. Hoffman2 GPU-Trained ML Surrogates & Intent Parser ────────────
+    @staticmethod
+    def predict_adsorption(
+        slab_or_atoms: Atoms | Path | str,
+        adsorbate: str = "*CO",
+        *,
+        facet: str = "111",
+        device: str = "cpu",
+    ) -> Dict[str, Any]:
+        return predict_adsorption_energy(slab_or_atoms, adsorbate=adsorbate, facet=facet, device=device)
+
+    @staticmethod
+    def score_hypothesis(
+        hypothesis: str,
+        intermediates: Sequence[str],
+        dG_profile: Sequence[float],
+        *,
+        is_electrochemical: bool = True,
+    ) -> Dict[str, Any]:
+        return score_hypothesis_alignment(
+            hypothesis,
+            intermediates,
+            dG_profile,
+            is_electrochemical=is_electrochemical,
+        )
+
+    @staticmethod
+    def diagnose_scf(
+        de_or_path: Sequence[float] | Path | str,
+        *,
+        nelm: int = 60,
+        ediff: float = 1e-5,
+    ) -> Dict[str, Any]:
+        return diagnose_scf_trajectory(de_or_path, nelm=nelm, ediff=ediff)
+
+    @staticmethod
+    def parse_intent(query: str, *, mode: str = "auto") -> Dict[str, Any]:
+        return parse_intent_query(query, mode=mode)
+
+    @staticmethod
+    def ml_benchmarks() -> Dict[str, Any]:
+        return load_training_benchmarks()

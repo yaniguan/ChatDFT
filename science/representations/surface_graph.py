@@ -548,9 +548,11 @@ class SurfaceTopologyGraph:
                         e.voronoi_area / 10.0,
                     ]
                 )
+        if not src:
+            return np.zeros((2, 0), dtype=np.int64), np.zeros((0, 3), dtype=np.float32)
         return (
             np.array([src, dst], dtype=np.int64),
-            np.array(attrs, dtype=np.float32),
+            np.array(attrs, dtype=np.float32).reshape(-1, 3),
         )
 
     def to_networkx(self):
