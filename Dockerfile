@@ -1,26 +1,14 @@
 FROM python:3.11-slim
 
 WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY chatdft ./chatdft
+COPY science ./science
+COPY server ./server
+COPY client ./client
+COPY configs ./configs
 
-# System dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc g++ libpq-dev openssh-client rsync && \
-    rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir -e ".[ssh,ui]"
 
-# Python dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Application code
-COPY . .
-
-# Create non-root user
-RUN useradd -m chatdft && chown -R chatdft:chatdft /app
-USER chatdft
-
-EXPOSE 8000
-
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-    CMD python -c "import requests; r=requests.get('http://localhost:8000/health'); assert r.status_code==200"
-
+EXPOSE 8000 8501
 CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000"]
