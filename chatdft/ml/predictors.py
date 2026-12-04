@@ -23,6 +23,7 @@ from ase.io import read as ase_read
 from chatdft.config import REPO_ROOT
 from chatdft.ml.intent_prompt import INTENT_SYSTEM_PROMPT
 from chatdft.ml.intent_schema import IntentSchema
+from chatdft.ml.sc_surrogate import analytical_sc_targets, extract_sc_features
 from chatdft.ml.scf_neural import _HAS_TORCH, SCF_CLASSES, extract_scf_sequence_and_fft
 from science.alignment.hypothesis_grounder import HypothesisGrounder, ReactionNetwork, TrainableGrounder
 from science.core.constants import FCC_LATTICE_CONSTANTS
@@ -438,6 +439,83 @@ def parse_intent_query(
     return res
 
 
+def predict_surface_charging_params(
+    slab_or_atoms: Atoms | Path | str,
+    *,
+    adsorbate: str = "clean",
+    facet: str = "111",
+    coverage_ml: float = 0.0,
+    ionic_strength_M: float = 0.1,
+    models_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Predict Grand-Canonical VASPsol parabola parameters (U_PZC, C_diff, curvature a) before NELECT sweep."""
+    mdir = Path(models_dir) if models_dir else MODELS_DIR
+    ckpt = mdir / "sc_surrogate" / "sc_surrogate.pt"
+    positions, elements, cell = resolve_slab_geometry(slab_or_atoms, facet=facet)
+
+    stg = SurfaceTopologyGraph(positions, elements, cell)
+    stg.build()
+    surf_cns = [n.coordination for n in stg.nodes if n.layer == 0]
+    cn_mean = float(np.mean(surf_cns)) if surf_cns else 9.0
+    area_A2 = float(np.linalg.norm(np.cross(cell[0], cell[1]))) if cell.shape == (3, 3) else 62.0
+
+    counts = {el: elements.count(el) for el in set(elements)}
+    ranked_elems = sorted(counts.items(), key=lambda kv: -kv[1])
+    host_metal = ranked_elems[0][0] if ranked_elems else "Pt"
+    dop_metal = ranked_elems[1][0] if len(ranked_elems) > 1 else host_metal
+    dop_frac = (ranked_elems[1][1] / max(len(elements), 1)) if len(ranked_elems) > 1 else 0.0
+
+    feat = extract_sc_features(
+        host_metal,
+        dopant_metal=dop_metal,
+        dopant_frac=dop_frac,
+        facet=facet,
+        adsorbate=adsorbate,
+        coverage_ml=coverage_ml,
+        mean_surface_cn=cn_mean,
+        surface_area_A2=area_A2,
+        ionic_strength_M=ionic_strength_M,
+    )
+
+    if _HAS_TORCH and ckpt.is_file():
+        import torch
+
+        from chatdft.ml.sc_surrogate import SurfaceChargingNet
+
+        payload = torch.load(ckpt, map_location="cpu", weights_only=False)
+        net = SurfaceChargingNet(d_in=int(payload.get("d_in", 18)), d_hidden=int(payload.get("d_hidden", 128)))
+        net.load_state_dict(payload["state_dict"])
+        net.eval()
+        with torch.no_grad():
+            pred = net(torch.from_numpy(feat).unsqueeze(0))[0].cpu().numpy()
+        u_pzc, c_diff, curv_a = float(pred[0]), float(pred[1]), float(pred[2])
+        c_tot = -2.0 * curv_a
+        return {
+            "host_metal": host_metal,
+            "adsorbate": adsorbate,
+            "facet": facet,
+            "u_pzc_she_V": round(u_pzc, 4),
+            "c_diff_uF_cm2": round(c_diff, 3),
+            "curvature_a_eV_V2": round(curv_a, 5),
+            "recommended_delta_nelect_for_minus_05V": round(c_tot * (-0.50 - u_pzc), 3),
+            "backend": "sc_surrogate_net_gpu_trained",
+        }
+
+    ana = analytical_sc_targets(
+        host_metal,
+        dopant_metal=dop_metal,
+        dopant_frac=dop_frac,
+        facet=facet,
+        adsorbate=adsorbate,
+        coverage_ml=coverage_ml,
+        mean_surface_cn=cn_mean,
+        surface_area_A2=area_A2,
+        ionic_strength_M=ionic_strength_M,
+    )
+    ana.update({"host_metal": host_metal, "adsorbate": adsorbate, "facet": facet, "backend": "trasatti_helmholtz_fallback"})
+    return ana
+
+
 def load_training_benchmarks(models_dir: Optional[Path] = None) -> Dict[str, Any]:
     """Load all Hoffman2 GPU training benchmark JSON reports stored in `models/`."""
     mdir = Path(models_dir) if models_dir else MODELS_DIR
@@ -446,6 +524,7 @@ def load_training_benchmarks(models_dir: Optional[Path] = None) -> Dict[str, Any
         "gnn_surrogates": mdir / "gnn_surrogates" / "gnn_benchmark.json",
         "hypothesis_grounder": mdir / "hypothesis_grounder" / "grounder_benchmark.json",
         "scf_predictor": mdir / "scf_predictor" / "scf_benchmark.json",
+        "sc_surrogate": mdir / "sc_surrogate" / "sc_benchmark.json",
         "intent_lora": mdir / "intent_lora" / "qwen_lora_benchmark.json",
     }
     out: Dict[str, Any] = {}

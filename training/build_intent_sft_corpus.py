@@ -101,7 +101,7 @@ def _make_intent(
     return validated.model_dump()
 
 
-def generate_sft_examples(n_train: int = 1600, n_val: int = 200, seed: int = 2026) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def generate_sft_examples(n_train: int = 2400, n_val: int = 250, seed: int = 2026) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     rng = random.Random(seed)
     forbidden_eval = _load_eval_queries()
     seen_queries: Set[str] = set()
@@ -556,6 +556,280 @@ def generate_sft_examples(n_train: int = 1600, n_val: int = 200, seed: int = 202
         )
         _add(q, intent, "screening")
 
+    # ── 6. Wave 2 Nomenclature Normalization: Spelled-Out Compounds, Hyphenated Alloys, Polymorphs & Prose Conditions ──
+    spelled_materials = [
+        ("platinum", "Pt", None),
+        ("palladium", "Pd", None),
+        ("copper", "Cu", None),
+        ("silver", "Ag", None),
+        ("gold", "Au", None),
+        ("nickel", "Ni", None),
+        ("iron", "Fe", None),
+        ("ruthenium", "Ru", None),
+        ("rhodium", "Rh", None),
+        ("iridium", "Ir", None),
+        ("cobalt", "Co", None),
+        ("molybdenum disulfide", "MoS2", None),
+        ("molybdenum disulfide basal plane", "MoS2", None),
+        ("molybdenum disulfide edge sites", "MoS2", None),
+        ("tungsten disulfide edges", "WS2", None),
+        ("tungsten disulfide monolayers", "WS2", None),
+        ("titanium dioxide", "TiO2", None),
+        ("cerium dioxide", "CeO2", None),
+        ("iridium dioxide", "IrO2", None),
+        ("ruthenium dioxide", "RuO2", None),
+        ("graphitic carbon nitride", "g-C3N4", None),
+        ("molybdenum carbide", "Mo2C", None),
+    ]
+    hyphen_alloys = [
+        ("Pt-Ni alloy", "PtNi"),
+        ("Pd-Cu alloy", "PdCu"),
+        ("Pt-Ru alloy", "PtRu"),
+        ("Ni-Fe oxyhydroxide", "NiFe"),
+        ("Cu-Ag bimetallic", "CuAg"),
+        ("Au-Pd alloy", "AuPd"),
+        ("Ir-Ru alloy", "IrRu"),
+        ("Pt-Fe alloy", "PtFe"),
+        ("Cu-Zn alloy", "CuZn"),
+    ]
+    polymorph_facets = [
+        ("TiO2 rutile (110)", "TiO2(110)", "TiO2", "110"),
+        ("TiO2 brookite (210)", "TiO2(210)", "TiO2", "210"),
+        ("ZrO2 tetragonal (101)", "ZrO2(101)", "ZrO2", "101"),
+        ("CeO2 fluorite (111)", "CeO2(111)", "CeO2", "111"),
+        ("IrO2 rutile (110)", "IrO2(110)", "IrO2", "110"),
+        ("RuO2 rutile (110)", "RuO2(110)", "RuO2", "110"),
+        ("Co hcp (0001)", "Co(0001)", "Co", "0001"),
+        ("Ru hcp (0001)", "Ru(0001)", "Ru", "0001"),
+        ("Fe bcc (110)", "Fe(110)", "Fe", "110"),
+        ("Pt fcc (111)", "Pt(111)", "Pt", "111"),
+        ("Cu stepped (211)", "Cu(211)", "Cu", "211"),
+    ]
+    zero_pot_phrases = [
+        "at zero applied potential",
+        "under zero external bias",
+        "at zero electrode potential (0 V vs RHE)",
+        "with zero applied voltage",
+        "at 0 V vs RHE reversible potential",
+    ]
+
+    # 6a. Spelled-out element/compound catalysis & prose zero-potential queries
+    for _ in range(380):
+        spoken, canon_sub, fac_none = rng.choice(spelled_materials)
+        rxn_kind = rng.choice(["co2rr_deferred", "her_zero", "oer_ph", "nrr_zero", "wgs_thermal"])
+        if rxn_kind == "co2rr_deferred":
+            q = rng.choice(
+                [
+                    f"Prepare a CO2 electroreduction calculation on {spoken}; operating conditions will be specified later.",
+                    f"Set up electrochemical CO2 reduction over {spoken} surface.",
+                    f"We want to model CO2 reduction on {spoken} — I will add pH and voltage later.",
+                ]
+            )
+            intent = _make_intent(
+                stage="catalysis",
+                area="electrochemistry",
+                task=f"study CO2 reduction on {canon_sub}",
+                summary=f"Electrochemical CO2 reduction setup on {canon_sub}.",
+                material=canon_sub,
+                facet=fac_none,
+                substrate=canon_sub,
+                reactant="CO2",
+                tags=["electrochemistry", "co2rr"],
+            )
+        elif rxn_kind == "her_zero":
+            zp = rng.choice(zero_pot_phrases)
+            q = rng.choice(
+                [
+                    f"Compute the reaction free-energy diagram for hydrogen evolution on {spoken} {zp}.",
+                    f"What is the Gibbs free-energy profile of proton reduction to H2 on {spoken} {zp}?",
+                    f"Evaluate HER thermodynamics over {spoken} {zp}.",
+                ]
+            )
+            intent = _make_intent(
+                stage="catalysis",
+                area="electrochemistry",
+                task=f"compute HER free-energy profile on {canon_sub}",
+                summary=f"Hydrogen evolution free energy diagram on {canon_sub} at 0.0 V vs RHE.",
+                material=canon_sub,
+                facet=fac_none,
+                substrate=canon_sub,
+                reactant="H+",
+                product="H2",
+                potential=0.0,
+                adsorbates=["H*"],
+                tags=["electrochemistry", "her"],
+            )
+        elif rxn_kind == "nrr_zero":
+            zp = rng.choice(zero_pot_phrases)
+            q = f"Calculate the free-energy pathway for electrochemical nitrogen reduction to ammonia on {spoken} {zp}."
+            intent = _make_intent(
+                stage="catalysis",
+                area="electrochemistry",
+                task=f"study NRR on {canon_sub}",
+                summary=f"Electrochemical N2 reduction on {canon_sub} at 0.0 V vs RHE.",
+                material=canon_sub,
+                facet=fac_none,
+                substrate=canon_sub,
+                reactant="N2",
+                product="NH3",
+                potential=0.0,
+                adsorbates=["NNH*", "NH2*", "NH3*"],
+                tags=["electrochemistry", "nrr"],
+            )
+        elif rxn_kind == "oer_ph":
+            ph_v = rng.choice([1.0, 7.0, 13.0, 14.0])
+            zp = rng.choice(zero_pot_phrases) if rng.random() < 0.5 else None
+            zp_str = f" {zp}" if zp else ""
+            q = f"Model oxygen evolution reaction intermediates on {spoken} at pH {ph_v}{zp_str}."
+            intent = _make_intent(
+                stage="catalysis",
+                area="electrochemistry",
+                task=f"model OER on {canon_sub}",
+                summary=f"OER pathway on {canon_sub} at pH {ph_v}.",
+                material=canon_sub,
+                facet=fac_none,
+                substrate=canon_sub,
+                reactant="H2O",
+                product="O2",
+                ph=ph_v,
+                potential=0.0 if zp else None,
+                adsorbates=["OH*", "O*", "OOH*"],
+                tags=["electrochemistry", "oer"],
+            )
+        else:
+            temp_v = rng.choice([500.0, 573.0, 650.0])
+            q = f"Study thermal water-gas shift catalysis over {spoken} at {int(temp_v)} K."
+            intent = _make_intent(
+                stage="catalysis",
+                area="thermal_catalysis",
+                task=f"study WGS on {canon_sub}",
+                summary=f"Thermal water-gas shift on {canon_sub}.",
+                material=canon_sub,
+                facet=fac_none,
+                substrate=canon_sub,
+                reactant="CO",
+                product="CO2",
+                temperature=temp_v,
+                tags=["thermal_catalysis", "wgs"],
+            )
+        _add(q, intent, f"nomenclature/{rxn_kind}")
+
+    # 6b. Hyphenated binary alloys & comparative bifunctional electrocatalysis
+    for _ in range(240):
+        alloy_phrase, alloy_canon = rng.choice(hyphen_alloys)
+        ph_v = rng.choice([0.0, 1.0, 7.0, 13.0, 14.0])
+        pair_kind = rng.choice(["orr_oer", "her_co2rr", "orr_single"])
+        if pair_kind == "orr_oer":
+            q = rng.choice(
+                [
+                    f"Compare bifunctional OER and ORR overpotentials on {alloy_phrase} at pH {ph_v}.",
+                    f"Evaluate both ORR and OER limiting potentials over {alloy_phrase} in pH={ph_v} electrolyte.",
+                ]
+            )
+            intent = _make_intent(
+                stage="catalysis",
+                area="electrochemistry",
+                task=f"compare ORR and OER overpotentials on {alloy_canon}",
+                summary=f"Bifunctional ORR/OER overpotential comparison on {alloy_canon}.",
+                material=alloy_canon,
+                substrate=alloy_canon,
+                ph=ph_v,
+                adsorbates=["OH*", "O*", "OOH*"],
+                tags=["electrochemistry", "bifunctional"],
+            )
+        elif pair_kind == "her_co2rr":
+            pot_v = rng.choice([-0.8, -0.7, -0.6, 0.0])
+            q = f"Compare competing HER and CO2RR selectivity on {alloy_phrase} at {pot_v} V vs RHE and pH {ph_v}."
+            intent = _make_intent(
+                stage="catalysis",
+                area="electrochemistry",
+                task=f"compare HER vs CO2RR on {alloy_canon}",
+                summary=f"Competing HER/CO2RR selectivity on {alloy_canon}.",
+                material=alloy_canon,
+                substrate=alloy_canon,
+                ph=ph_v,
+                potential=pot_v,
+                tags=["electrochemistry", "selectivity"],
+            )
+        else:
+            pot_v = rng.choice([0.85, 0.90, 0.0])
+            q = f"Compute the ORR free energy profile on {alloy_phrase} at U = {pot_v} V vs RHE, pH {ph_v}."
+            intent = _make_intent(
+                stage="catalysis",
+                area="electrochemistry",
+                task=f"compute ORR pathway on {alloy_canon}",
+                summary=f"ORR free energy pathway on {alloy_canon}.",
+                material=alloy_canon,
+                substrate=alloy_canon,
+                reactant="O2",
+                product="H2O",
+                ph=ph_v,
+                potential=pot_v,
+                adsorbates=["OOH*", "O*", "OH*"],
+                tags=["electrochemistry", "orr"],
+            )
+        _add(q, intent, f"alloy/{pair_kind}")
+
+    # 6c. Polymorph / crystal-system words between formula and Miller index
+    for _ in range(220):
+        poly_phrase, canon_sub, mat_base, fac_str = rng.choice(polymorph_facets)
+        domain_mode = rng.choice(["photo", "electro", "thermal"])
+        if domain_mode == "photo":
+            rxn_lbl, r_sp, p_sp = rng.choice(
+                [
+                    ("photocatalytic overall water splitting", "H2O", "H2 + O2"),
+                    ("UV-driven CO2 photoreduction to CO", "CO2", "CO"),
+                    ("solar photocatalytic H2 evolution", "H2O", "H2"),
+                ]
+            )
+            q = f"Model {rxn_lbl} on {poly_phrase}."
+            intent = _make_intent(
+                stage="catalysis",
+                area="photocatalysis",
+                task=f"study {rxn_lbl} on {canon_sub}",
+                summary=f"Photocatalytic pathway on {canon_sub}.",
+                material=mat_base,
+                facet=fac_str,
+                substrate=canon_sub,
+                reactant=r_sp,
+                product=p_sp,
+                tags=["photocatalysis"],
+            )
+        elif domain_mode == "electro":
+            pot_v = rng.choice([0.0, 1.45, 1.50, -0.4])
+            q = f"Calculate OER intermediates and overpotential on {poly_phrase} at {pot_v} V vs RHE."
+            intent = _make_intent(
+                stage="catalysis",
+                area="electrochemistry",
+                task=f"calculate OER on {canon_sub}",
+                summary=f"Electrochemical OER on {canon_sub}.",
+                material=mat_base,
+                facet=fac_str,
+                substrate=canon_sub,
+                reactant="H2O",
+                product="O2",
+                potential=pot_v,
+                adsorbates=["OH*", "O*", "OOH*"],
+                tags=["electrochemistry", "oer"],
+            )
+        else:
+            temp_v = rng.choice([550.0, 650.0, 723.0])
+            q = f"Investigate thermal CO oxidation kinetics on {poly_phrase} at {int(temp_v)} K."
+            intent = _make_intent(
+                stage="catalysis",
+                area="thermal_catalysis",
+                task=f"study CO oxidation on {canon_sub}",
+                summary=f"Thermal CO oxidation on {canon_sub}.",
+                material=mat_base,
+                facet=fac_str,
+                substrate=canon_sub,
+                reactant="CO",
+                product="CO2",
+                temperature=temp_v,
+                tags=["thermal_catalysis"],
+            )
+        _add(q, intent, f"polymorph/{domain_mode}")
+
     rng.shuffle(pool)
     actual_val = min(n_val, max(50, len(pool) // 8))
     val_split = pool[:actual_val]
@@ -566,7 +840,7 @@ def generate_sft_examples(n_train: int = 1600, n_val: int = 200, seed: int = 202
 def main() -> None:
     out_dir = REPO_ROOT / "training" / "data" / "intent_sft"
     out_dir.mkdir(parents=True, exist_ok=True)
-    train_rows, val_rows = generate_sft_examples(n_train=1600, n_val=200)
+    train_rows, val_rows = generate_sft_examples(n_train=2400, n_val=250)
     (out_dir / "train.jsonl").write_text(
         "\n".join(json.dumps(r, ensure_ascii=False) for r in train_rows) + "\n", encoding="utf-8"
     )

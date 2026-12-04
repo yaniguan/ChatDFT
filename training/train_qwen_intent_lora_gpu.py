@@ -130,7 +130,11 @@ def evaluate_model_on_benchmark(model: Any, tokenizer: Any, eval_cases: List[Any
     if errs:
         print(f"  [Eval Diagnostics] {len(errs)}/{len(case_results)} cases had runtime errors; sample={errs[0]}", flush=True)
     rep = aggregate(case_results)
+    for fail in rep.failures:
+        bad_fields = {k: v for k, v in fail.field_scores.items() if not v}
+        print(f"  [Miss {fail.id}] bad_fields={bad_fields} | pred_sub={fail.predicted.get('substrate')} vs gold_sub={fail.gold.get('substrate')}", flush=True)
     d = rep.to_dict()
+    d["n_failures"] = len(rep.failures)
     d["eval_time_s"] = round(time.perf_counter() - t0, 2)
     return d
 
@@ -139,22 +143,23 @@ def main() -> None:
     if not torch.cuda.is_available():
         raise SystemExit("CUDA GPU required for Qwen2.5-7B-Instruct LoRA training.")
 
-    out_dir = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else (REPO_ROOT / "models" / "intent_lora")
+    out_dir = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else (REPO_ROOT / "models" / "intent_lora")
+    skip_zeroshot = "--skip-zeroshot" in sys.argv
     out_dir.mkdir(parents=True, exist_ok=True)
 
     gpu_name = torch.cuda.get_device_name(0)
     vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
     use_bf16 = (vram_gb >= 22.0) and torch.cuda.is_bf16_supported()
     compute_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
-    print("=== ChatDFT Intent LoRA GPU Training ===")
-    print(f"GPU: {gpu_name} ({vram_gb:.1f} GB VRAM) | Mode: {'Native BF16 LoRA' if use_bf16 else f'4-bit NF4 QLoRA ({compute_dtype})'}")
-    print(f"Base Model: {BASE_MODEL_ID}")
+    print("=== ChatDFT Intent LoRA GPU Training (Wave 2: r=32, Nomenclature-Hardened 2,400 SFT) ===", flush=True)
+    print(f"GPU: {gpu_name} ({vram_gb:.1f} GB VRAM) | Mode: {'Native BF16 LoRA' if use_bf16 else f'4-bit NF4 QLoRA ({compute_dtype})'}", flush=True)
+    print(f"Base Model: {BASE_MODEL_ID}", flush=True)
 
-    # 1. Build zero-leakage SFT train/val dataset & load 30-case held-out eval_set
-    train_rows, val_rows = generate_sft_examples(n_train=1600, n_val=200, seed=2026)
+    # 1. Build zero-leakage Wave 2 SFT train/val dataset & load 30-case held-out eval_set
+    train_rows, val_rows = generate_sft_examples(n_train=2400, n_val=250, seed=2026)
     eval_cases = load_eval_set(REPO_ROOT / "chatdft" / "ml" / "eval_set.jsonl")
     baseline_gpt4o = json.loads((REPO_ROOT / "chatdft" / "ml" / "baseline_gpt4o_mini.json").read_text(encoding="utf-8"))
-    print(f"Dataset ready: {len(train_rows)} train, {len(val_rows)} val, {len(eval_cases)} held-out eval cases.")
+    print(f"Dataset ready: {len(train_rows)} train, {len(val_rows)} val, {len(eval_cases)} held-out eval cases.", flush=True)
 
     # 2. Load tokenizer & model (prefer local scratch HF cache so compute nodes never block on internet)
     hf_home = Path(os.environ.get("HF_HOME", ""))
@@ -190,21 +195,28 @@ def main() -> None:
             local_files_only=local_only,
         )
 
-    # 3. Evaluate 0-shot Base Qwen2.5-7B-Instruct BEFORE LoRA fine-tuning
-    print("\n--- Evaluating 0-Shot Base Qwen2.5-7B-Instruct on 30 Held-Out Cases ---")
-    base_eval = evaluate_model_on_benchmark(model, tokenizer, eval_cases)
-    print(
-        f"Base Qwen2.5-7B (0-shot): field_accuracy={base_eval['field_accuracy']:.4f}, "
-        f"critical_em_rate={base_eval['critical_em_rate']:.4f}"
-    )
+    # 3. Evaluate or reuse verified 0-shot Base Qwen2.5-7B-Instruct benchmark
+    prev_bench_path = REPO_ROOT / "models" / "intent_lora" / "qwen_lora_benchmark.json"
+    if skip_zeroshot and prev_bench_path.is_file():
+        prev_b = json.loads(prev_bench_path.read_text(encoding="utf-8"))
+        base_eval = prev_b["benchmark_comparison"]["qwen25_7b_zero_shot"]
+        print(f"Loaded verified 0-shot Qwen2.5-7B baseline: field_accuracy={base_eval['field_accuracy']:.4f}, critical_em_rate={base_eval['critical_em_rate']:.4f}", flush=True)
+    else:
+        print("\n--- Evaluating 0-Shot Base Qwen2.5-7B-Instruct on 30 Held-Out Cases ---", flush=True)
+        base_eval = evaluate_model_on_benchmark(model, tokenizer, eval_cases)
+        print(
+            f"Base Qwen2.5-7B (0-shot): field_accuracy={base_eval['field_accuracy']:.4f}, "
+            f"critical_em_rate={base_eval['critical_em_rate']:.4f}",
+            flush=True,
+        )
 
-    # 4. Attach LoRA Adapter (r=16, alpha=32, all attention & MLP linear projections)
+    # 4. Attach Wave 2 LoRA Adapter (r=32, alpha=64, all attention & MLP linear projections)
     model.enable_input_require_grads()
     model.gradient_checkpointing_enable()
     model.config.use_cache = False
     lora_cfg = LoraConfig(
-        r=16,
-        lora_alpha=32,
+        r=32,
+        lora_alpha=64,
         lora_dropout=0.05,
         bias="none",
         task_type="CAUSAL_LM",
@@ -213,14 +225,14 @@ def main() -> None:
     peft_model = get_peft_model(model, lora_cfg)
     trainable_p = sum(p.numel() for p in peft_model.parameters() if p.requires_grad)
     total_p = sum(p.numel() for p in peft_model.parameters())
-    print(f"LoRA attached: {trainable_p:,} trainable / {total_p:,} total ({100.0 * trainable_p / total_p:.3f}%)")
+    print(f"LoRA r=32 attached: {trainable_p:,} trainable / {total_p:,} total ({100.0 * trainable_p / total_p:.3f}%)", flush=True)
 
     # 5. Train for 3 epochs with assistant-only loss masking
     max_seq_len = 1408 if vram_gb >= 18.0 else 1024
     tr_ds = AssistantMaskedSFTDataset(train_rows, tokenizer, max_len=max_seq_len)
     va_ds = AssistantMaskedSFTDataset(val_rows, tokenizer, max_len=max_seq_len)
 
-    micro_bs = 4 if vram_gb >= 45.0 else (2 if vram_gb >= 18.0 else 1)
+    micro_bs = 8 if vram_gb >= 75.0 else (4 if vram_gb >= 40.0 else (2 if vram_gb >= 18.0 else 1))
     grad_accum = max(1, 16 // micro_bs)
     n_epochs = 3
 
@@ -322,12 +334,13 @@ def main() -> None:
     )
 
     report = {
+        "wave": 2,
         "model": BASE_MODEL_ID,
         "gpu_name": gpu_name,
         "vram_total_gb": round(vram_gb, 2),
         "peak_vram_allocated_gb": peak_vram_gb,
         "precision": "bfloat16" if use_bf16 else "nf4_4bit",
-        "lora_config": {"r": 16, "alpha": 32, "dropout": 0.05, "trainable_params": trainable_p, "total_params": total_p},
+        "lora_config": {"r": 32, "alpha": 64, "dropout": 0.05, "trainable_params": trainable_p, "total_params": total_p},
         "dataset": {"train_examples": len(train_rows), "val_examples": len(val_rows), "eval_cases": len(eval_cases)},
         "train_wall_time_s": train_wall_s,
         "train_history": train_history,
@@ -338,11 +351,19 @@ def main() -> None:
                 "per_field_accuracy": baseline_gpt4o["per_field_accuracy"],
             },
             "qwen25_7b_zero_shot": base_eval,
+            "qwen25_7b_chatdft_lora_wave1": {
+                "field_accuracy": 0.9742,
+                "critical_em_rate": 0.9000,
+                "n_failures": 3,
+            },
             "qwen25_7b_chatdft_lora": lora_eval,
         },
         "beats_gpt4o_mini_baseline": (
             lora_eval["field_accuracy"] >= baseline_gpt4o["field_accuracy"]
             and lora_eval["critical_em_rate"] >= baseline_gpt4o["critical_em_rate"]
+        ),
+        "beats_wave1_lora": (
+            lora_eval["field_accuracy"] >= 0.9742 and lora_eval["critical_em_rate"] >= 0.9000
         ),
         "adapter_remote_path": str(adapter_dir),
     }

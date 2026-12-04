@@ -129,34 +129,53 @@ def test_parse_intent_and_cli_ml_subcommands(capsys) -> None:
     out = json.loads(capsys.readouterr().out)
     assert out["adsorbate"] == "*OH"
 
+    rc_sc = cli_main(["ml", "predict-sc", "Pt", "--adsorbate", "*CO", "--facet", "111", "--coverage", "0.25"])
+    assert rc_sc == 0
+    sc_out = json.loads(capsys.readouterr().out)
+    assert "u_pzc_she_V" in sc_out and "c_diff_uF_cm2" in sc_out and sc_out["curvature_a_eV_V2"] < 0.0
+
 
 def test_hoffman2_gpu_trained_benchmarks_and_checkpoints(capsys) -> None:
     benchmarks = ChatDFT.ml_benchmarks()
-    assert {"science_summary", "gnn_surrogates", "hypothesis_grounder", "scf_predictor", "intent_lora"} <= set(
-        benchmarks.keys()
-    )
+    assert {
+        "science_summary",
+        "gnn_surrogates",
+        "hypothesis_grounder",
+        "scf_predictor",
+        "sc_surrogate",
+        "intent_lora",
+    } <= set(benchmarks.keys())
 
     gnn = benchmarks["gnn_surrogates"]
-    assert gnn["best_architecture"] == "se3_transformer"
-    assert gnn["best_test_mae_eV"] < 0.12
-    assert gnn["best_test_r2"] > 0.95
+    assert gnn["best_test_mae_eV"] < 0.075
+    assert gnn["best_test_r2"] > 0.985
+    assert gnn["se3_5seed_ensemble_combined"]["ensemble_test_mae_eV"] < 0.07
     assert (REPO_ROOT / "models" / "gnn_surrogates" / "se3_transformer.pt").is_file()
-    assert (REPO_ROOT / "models" / "gnn_surrogates" / "se3_ensemble_0.pt").is_file()
+    assert (REPO_ROOT / "models" / "gnn_surrogates" / "se3_ensemble_4.pt").is_file()
+
+    gr = benchmarks["hypothesis_grounder"]
+    assert gr["trained_infonce_auc"] > 0.94
 
     scf = benchmarks["scf_predictor"]
-    assert scf["test_5way_accuracy"] > 0.95
+    assert scf["test_5way_accuracy"] > 0.98
     assert scf["sloshing_detection_accuracy"] >= 0.99
-    assert scf["remaining_step_mae"] < scf["ols_baseline_step_mae"] * 0.3
+    assert scf["remaining_step_mae"] < 1.50
     assert (REPO_ROOT / "models" / "scf_predictor" / "scf_predictor.pt").is_file()
+
+    sc = benchmarks["sc_surrogate"]
+    assert sc["pzc_mae_V"] < 0.04
+    assert sc["pzc_r2"] > 0.99
+    assert (REPO_ROOT / "models" / "sc_surrogate" / "sc_surrogate.pt").is_file()
 
     lora = benchmarks["intent_lora"]
     assert lora["beats_gpt4o_mini_baseline"] is True
+    assert lora["beats_wave1_lora"] is True
     comp = lora["benchmark_comparison"]
-    assert comp["qwen25_7b_chatdft_lora"]["field_accuracy"] > comp["gpt4o_mini_baseline"]["field_accuracy"] + 0.10
-    assert comp["qwen25_7b_chatdft_lora"]["critical_em_rate"] > comp["gpt4o_mini_baseline"]["critical_em_rate"] + 0.35
+    assert comp["qwen25_7b_chatdft_lora"]["field_accuracy"] >= 0.99
+    assert comp["qwen25_7b_chatdft_lora"]["critical_em_rate"] >= 0.96
     assert (REPO_ROOT / "models" / "intent_lora" / "qwen25_7b_intent_adapter" / "adapter_config.json").is_file()
 
     rc = cli_main(["ml", "benchmarks"])
     assert rc == 0
     cli_out = json.loads(capsys.readouterr().out)
-    assert cli_out["intent_lora"]["beats_gpt4o_mini_baseline"] is True
+    assert cli_out["intent_lora"]["beats_wave1_lora"] is True

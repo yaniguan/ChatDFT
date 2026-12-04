@@ -1,0 +1,12 @@
+{
+  "wave": 2,
+  "n_configurations": 5000,
+  "pzc_mae_V": 0.0231,
+  "pzc_r2": 0.9969,
+  "baseline_pzc_mae_V": 0.4344,
+  "capacitance_mae_uF_cm2": 0.394,
+  "baseline_capacitance_mae_uF_cm2": 2.534,
+  "curvature_a_mae_eV_V2": 0.01997,
+  "train_time_s": 12.66,
+  "checkpoint": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models_wave2/sc_surrogate/sc_surrogate.pt"
+}
