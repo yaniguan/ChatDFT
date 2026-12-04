@@ -1,0 +1,388 @@
+=== STARTING CHATDFT GPU TRAINING ON L40S ===
+Sun Nov 29 00:44:53 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.58.03              Driver Version: 595.58.03      CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA L40S                    On  |   00000000:41:00.0 Off |                    0 |
+| N/A   55C    P0            197W /  350W |     465MiB /  46068MiB |     96%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|    0   N/A  N/A         2125865      C   ...an/envs/wignerflow/bin/python        456MiB |
++-----------------------------------------------------------------------------------------+
+Running ChatDFT Science GPU Training Suite on device=cuda (NVIDIA L40S)
+=== [1/3] Training 6 Surface Adsorption GNN Architectures + 3-Seed SE(3) Ensemble on cuda ===
+  [GNN] mlp              | test_MAE=0.2928 eV | R²=0.8376 | params=5,313 | 12.8s
+  [GNN] mpnn             | test_MAE=0.2770 eV | R²=0.8663 | params=118,017 | 25.1s
+  [GNN] gat              | test_MAE=0.1321 eV | R²=0.9706 | params=55,077 | 39.8s
+  [GNN] schnet           | test_MAE=0.1503 eV | R²=0.9606 | params=34,305 | 24.8s
+  [GNN] dimenet          | test_MAE=0.1289 eV | R²=0.9533 | params=92,801 | 35.5s
+  [GNN] se3_transformer  | test_MAE=0.1058 eV | R²=0.9672 | params=64,689 | 58.0s
+  [SE3 Ensemble #0] seed=101 | test_MAE=0.1387 eV
+  [SE3 Ensemble #1] seed=202 | test_MAE=0.1448 eV
+  [SE3 Ensemble #2] seed=303 | test_MAE=0.1202 eV
+
+=== [2/3] Training Trimodal InfoNCE Hypothesis Grounder on cuda ===
+  [InfoNCE Grounder] loss 2.342 -> 1.617 | AUC: 0.484 (frozen) -> 0.5312 (trained) in 18.7s
+
+=== [3/3] Training Neural+FFT SCF Convergence & Remaining-Step Predictor on cuda ===
+  [SCF Neural+FFT] 5-class acc=98.40% | sloshing acc=100.00% | step MAE=1.76 (vs OLS baseline 10.74) in 13.9s
+
+=== ALL SCIENCE GPU MODELS COMPLETED ===
+{
+  "device": "cuda",
+  "gpu_name": "NVIDIA L40S",
+  "cuda_version": "12.8",
+  "pytorch_version": "2.11.0+cu128",
+  "total_wall_time_s": 481.75,
+  "gnn_surrogates": {
+    "n_structures": 2000,
+    "split": {
+      "train": 1500,
+      "val": 250,
+      "test": 250
+    },
+    "best_architecture": "se3_transformer",
+    "best_test_mae_eV": 0.10585,
+    "best_test_r2": 0.96716,
+    "se3_ensemble_mean_mae_eV": 0.13455,
+    "architectures": [
+      {
+        "model_name": "se3_transformer",
+        "train_mae": 0.07664,
+        "val_mae": 0.08765,
+        "test_mae": 0.10585,
+        "test_rmse": 0.22421,
+        "test_r2": 0.96716,
+        "train_time_s": 58.01,
+        "n_params": 64689,
+        "device": "cuda",
+        "checkpoint_path": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models/gnn_surrogates/se3_transformer.pt",
+        "loss_curve": [
+          1.016801,
+          0.252753,
+          0.165809,
+          0.131825,
+          0.109973,
+          0.10546,
+          0.098751,
+          0.097539,
+          0.092885,
+          0.091627,
+          0.087108,
+          0.079502,
+          0.065295,
+          0.058059,
+          0.051635
+        ]
+      },
+      {
+        "model_name": "dimenet",
+        "train_mae": 0.09419,
+        "val_mae": 0.1186,
+        "test_mae": 0.12892,
+        "test_rmse": 0.26735,
+        "test_r2": 0.95331,
+        "train_time_s": 35.52,
+        "n_params": 92801,
+        "device": "cuda",
+        "checkpoint_path": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models/gnn_surrogates/dimenet.pt",
+        "loss_curve": [
+          1.134406,
+          0.200986,
+          0.12875,
+          0.12424,
+          0.112878,
+          0.107805,
+          0.095844,
+          0.094565,
+          0.085227,
+          0.080201,
+          0.074149,
+          0.072318,
+          0.067776,
+          0.065786,
+          0.063961
+        ]
+      },
+      {
+        "model_name": "gat",
+        "train_mae": 0.09684,
+        "val_mae": 0.13021,
+        "test_mae": 0.13215,
+        "test_rmse": 0.21218,
+        "test_r2": 0.97059,
+        "train_time_s": 39.84,
+        "n_params": 55077,
+        "device": "cuda",
+        "checkpoint_path": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models/gnn_surrogates/gat.pt",
+        "loss_curve": [
+          1.22284,
+          0.267958,
+          0.255179,
+          0.243497,
+          0.236591,
+          0.227398,
+          0.160447,
+          0.134702,
+          0.124606,
+          0.111333,
+          0.093391,
+          0.085566,
+          0.075298,
+          0.070343,
+          0.067262
+        ]
+      },
+      {
+        "model_name": "schnet",
+        "train_mae": 0.13536,
+        "val_mae": 0.15424,
+        "test_mae": 0.15034,
+        "test_rmse": 0.24547,
+        "test_r2": 0.96064,
+        "train_time_s": 24.77,
+        "n_params": 34305,
+        "device": "cuda",
+        "checkpoint_path": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models/gnn_surrogates/schnet.pt",
+        "loss_curve": [
+          1.386524,
+          0.205012,
+          0.196805,
+          0.146123,
+          0.129465,
+          0.117659,
+          0.115961,
+          0.121343,
+          0.113462,
+          0.109607,
+          0.106304,
+          0.105217,
+          0.1041,
+          0.103645,
+          0.102564
+        ]
+      },
+      {
+        "model_name": "mpnn",
+        "train_mae": 0.2595,
+        "val_mae": 0.28611,
+        "test_mae": 0.27699,
+        "test_rmse": 0.45239,
+        "test_r2": 0.8663,
+        "train_time_s": 25.08,
+        "n_params": 118017,
+        "device": "cuda",
+        "checkpoint_path": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models/gnn_surrogates/mpnn.pt",
+        "loss_curve": [
+          1.210836,
+          0.29614,
+          0.27242,
+          0.248489,
+          0.242817,
+          0.232595,
+          0.235395,
+          0.220093,
+          0.206035,
+          0.18563,
+          0.179651,
+          0.16266,
+          0.151747,
+          0.145773,
+          0.143342
+        ]
+      },
+      {
+        "model_name": "mlp",
+        "train_mae": 0.29614,
+        "val_mae": 0.29376,
+        "test_mae": 0.29277,
+        "test_rmse": 0.49854,
+        "test_r2": 0.83763,
+        "train_time_s": 12.83,
+        "n_params": 5313,
+        "device": "cuda",
+        "checkpoint_path": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models/gnn_surrogates/mlp.pt",
+        "loss_curve": [
+          2.103119,
+          0.2772,
+          0.278141,
+          0.274195,
+          0.27408,
+          0.274532,
+          0.272989,
+          0.269736,
+          0.266847,
+          0.265786,
+          0.264537,
+          0.263415,
+          0.263066,
+          0.262404,
+          0.261695
+        ]
+      }
+    ]
+  },
+  "hypothesis_grounder": {
+    "train_triples": 800,
+    "held_out_pairs": 16,
+    "frozen_baseline_auc": 0.4844,
+    "trained_infonce_auc": 0.5312,
+    "initial_loss": 2.342,
+    "final_loss": 1.6172,
+    "train_time_s": 18.68,
+    "checkpoint": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models/hypothesis_grounder/hypothesis_grounder.pt"
+  },
+  "scf_predictor": {
+    "n_trajectories": 4500,
+    "test_5way_accuracy": 0.984,
+    "sloshing_detection_accuracy": 1.0,
+    "remaining_step_mae": 1.762,
+    "ols_baseline_step_mae": 10.744,
+    "train_time_s": 13.92,
+    "checkpoint": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models/scf_predictor/scf_predictor.pt"
+  }
+}
+=== ChatDFT Intent LoRA GPU Training ===
+GPU: NVIDIA L40S (44.4 GB VRAM) | Mode: Native BF16 LoRA
+Base Model: Qwen/Qwen2.5-7B-Instruct
+Dataset ready: 1600 train, 200 val, 30 held-out eval cases.
+Loading tokenizer & weights (local_files_only=True)...
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+
+Loading weights: 100%|██████████| 339/339 [00:01<00:00, 196.55it/s]
+
+--- Evaluating 0-Shot Base Qwen2.5-7B-Instruct on 30 Held-Out Cases ---
+Base Qwen2.5-7B (0-shot): field_accuracy=0.8258, critical_em_rate=0.6000
+/u/scratch/y/yaniguan/autolab_gpu/venv/lib/python3.11/site-packages/transformers/modeling_utils.py:3204: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+LoRA attached: 40,370,176 trainable / 7,655,986,688 total (0.527%)
+  Epoch 1/3 | opt_step 25/300 | train_loss=0.2036 | lr=2.00e-04
+  Epoch 1/3 | opt_step 50/300 | train_loss=0.1079 | lr=1.94e-04
+  Epoch 1/3 | opt_step 75/300 | train_loss=0.0733 | lr=1.81e-04
+  Epoch 1/3 | opt_step 100/300 | train_loss=0.0558 | lr=1.61e-04
+==> End Epoch 1: train_loss=0.0558 | val_loss=0.0031
+  Epoch 2/3 | opt_step 125/300 | train_loss=0.0019 | lr=1.37e-04
+  Epoch 2/3 | opt_step 150/300 | train_loss=0.0019 | lr=1.10e-04
+  Epoch 2/3 | opt_step 175/300 | train_loss=0.0019 | lr=8.23e-05
+  Epoch 2/3 | opt_step 200/300 | train_loss=0.0018 | lr=5.59e-05
+==> End Epoch 2: train_loss=0.0018 | val_loss=0.0018
+  Epoch 3/3 | opt_step 225/300 | train_loss=0.0012 | lr=3.29e-05
+  Epoch 3/3 | opt_step 250/300 | train_loss=0.0012 | lr=1.51e-05
+  Epoch 3/3 | opt_step 275/300 | train_loss=0.0011 | lr=3.85e-06
+  Epoch 3/3 | opt_step 300/300 | train_loss=0.0011 | lr=0.00e+00
+==> End Epoch 3: train_loss=0.0011 | val_loss=0.0015
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+/u/scratch/y/yaniguan/autolab_gpu/venv/lib/python3.11/site-packages/transformers/modeling_utils.py:3289: FutureWarning: `gradient_checkpointing_disable` is deprecated and will be removed in v6. Use `activation_checkpointing_disable` instead.
+  warnings.warn(
+
+--- Evaluating Fine-Tuned Qwen2.5-7B + ChatDFT-LoRA on 30 Held-Out Cases ---
+Fine-Tuned Qwen2.5-7B-LoRA: field_accuracy=0.9742 (vs GPT-4o-mini 0.8258, 0-shot 0.8258) | critical_em_rate=0.9000 (vs GPT-4o-mini 0.4333, 0-shot 0.6000)
+
+=== QWEN2.5-7B INTENT LORA TRAINING & EVAL COMPLETE ===
+{
+  "gpt4o_mini_baseline": {
+    "field_accuracy": 0.8258,
+    "critical_em_rate": 0.4333,
+    "per_field_accuracy": {
+      "stage": 0.6333,
+      "area": 0.9,
+      "substrate": 0.68,
+      "facet": 0.9412,
+      "reactant": 0.8571,
+      "product": 1.0,
+      "conditions.pH": 1.0,
+      "conditions.potential_V_vs_RHE": 1.0,
+      "conditions.temperature": 1.0,
+      "conditions.pressure": 1.0,
+      "conditions.electrolyte": 0.0
+    }
+  },
+  "qwen25_7b_zero_shot": {
+    "n_cases": 30,
+    "field_accuracy": 0.8258,
+    "critical_em_rate": 0.6,
+    "per_field_accuracy": {
+      "stage": 0.8333,
+      "area": 0.9,
+      "substrate": 0.64,
+      "facet": 0.7059,
+      "reactant": 0.8095,
+      "product": 1.0,
+      "conditions.pH": 1.0,
+      "conditions.potential_V_vs_RHE": 1.0,
+      "conditions.temperature": 1.0,
+      "conditions.pressure": 1.0,
+      "conditions.electrolyte": 0.0
+    },
+    "area_confusion": {
+      "electrochemistry": {
+        "electrochemistry": 9,
+        "heterogeneous_catalysis": 1
+      },
+      "thermal_catalysis": {
+        "thermal_catalysis": 5,
+        "heterogeneous_catalysis": 1
+      },
+      "homogeneous_catalysis": {
+        "homogeneous_catalysis": 2,
+        "heterogeneous_catalysis": 1
+      },
+      "photocatalysis": {
+        "photocatalysis": 3
+      },
+      "heterogeneous_catalysis": {
+        "heterogeneous_catalysis": 8
+      }
+    },
+    "n_failures": 12,
+    "eval_time_s": 320.11
+  },
+  "qwen25_7b_chatdft_lora": {
+    "n_cases": 30,
+    "field_accuracy": 0.9742,
+    "critical_em_rate": 0.9,
+    "per_field_accuracy": {
+      "stage": 1.0,
+      "area": 1.0,
+      "substrate": 0.88,
+      "facet": 1.0,
+      "reactant": 1.0,
+      "product": 1.0,
+      "conditions.pH": 1.0,
+      "conditions.potential_V_vs_RHE": 0.8571,
+      "conditions.temperature": 1.0,
+      "conditions.pressure": 1.0,
+      "conditions.electrolyte": 1.0
+    },
+    "area_confusion": {
+      "electrochemistry": {
+        "electrochemistry": 10
+      },
+      "thermal_catalysis": {
+        "thermal_catalysis": 6
+      },
+      "homogeneous_catalysis": {
+        "homogeneous_catalysis": 3
+      },
+      "photocatalysis": {
+        "photocatalysis": 3
+      },
+      "heterogeneous_catalysis": {
+        "heterogeneous_catalysis": 8
+      }
+    },
+    "n_failures": 3,
+    "eval_time_s": 261.08
+  }
+}
+=== ALL CHATDFT GPU TRAININGS FINISHED SUCCESSFULLY ===

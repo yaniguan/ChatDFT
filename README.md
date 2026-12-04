@@ -9,7 +9,9 @@
 
 **ChatDFT** is a lightweight, end-to-end computational catalysis and electrocatalysis workbench that turns scientific specifications into **validated, production-ready VASP calculations** across HPC clusters (UGE/SGE such as UCLA Hoffman2, SLURM, and PBS), Cloud SSH instances, and Kubernetes clusters—with **zero PostgreSQL, Redis, or Docker boilerplate**.
 
-It provides a unified Python SDK, CLI, interactive Streamlit Workbench, FastAPI server, and **standalone Local Agent Harnesses** engineered for autonomous exploration with **Claude Code** and **OpenAI Codex**.
+It provides a unified Python SDK, CLI, interactive Streamlit Workbench, FastAPI server, **5 Hoffman2 GPU-trained ML surrogate & LoRA model families** ([`models/`](models/) & [Release `v2.0.0`](https://github.com/yaniguan/ChatDFT/releases/tag/v2.0.0)), and **standalone Local Agent Harnesses** engineered for autonomous exploration with **Claude Code** and **OpenAI Codex**.
+
+![ChatDFT Hoffman2 GPU Training Benchmarks](docs/figures/hoffman2_gpu_benchmarks.png)
 
 ---
 

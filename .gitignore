@@ -12,5 +12,6 @@ projects/
 local_runs/
 harnesses/
 *.log
+!models/logs/*.log
 *.traj
 *.safetensors
