@@ -11,6 +11,7 @@ from chatdft.ml.predictors import (
     parse_intent_query,
     parse_oszicar_scf_de,
     predict_adsorption_energy,
+    predict_surface_charging_params,
     resolve_slab_geometry,
     score_hypothesis_alignment,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "validate_intent",
     "resolve_slab_geometry",
     "predict_adsorption_energy",
+    "predict_surface_charging_params",
     "score_hypothesis_alignment",
     "parse_oszicar_scf_de",
     "diagnose_scf_trajectory",

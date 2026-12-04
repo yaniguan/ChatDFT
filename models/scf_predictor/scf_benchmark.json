@@ -1,9 +1,12 @@
 {
-  "n_trajectories": 4500,
-  "test_5way_accuracy": 0.984,
+  "wave": 2,
+  "n_trajectories": 10000,
+  "d_hidden": 96,
+  "test_5way_accuracy": 0.9856,
   "sloshing_detection_accuracy": 1.0,
-  "remaining_step_mae": 1.762,
-  "ols_baseline_step_mae": 10.744,
-  "train_time_s": 13.92,
-  "checkpoint": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models/scf_predictor/scf_predictor.pt"
+  "remaining_step_mae": 1.421,
+  "wave1_step_mae": 1.762,
+  "ols_baseline_step_mae": 10.667,
+  "train_time_s": 32.58,
+  "checkpoint": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models_wave2/scf_predictor/scf_predictor.pt"
 }

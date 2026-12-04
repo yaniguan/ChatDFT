@@ -168,6 +168,12 @@ def build_parser() -> argparse.ArgumentParser:
     ml_ads.add_argument("adsorbate", help="Adsorbate formula (*CO, *OH, *OOH, *H...)")
     ml_ads.add_argument("--facet", default="111")
 
+    ml_psc = ml_sub.add_parser("predict-sc", help="Predict VASPsol Surface Charging U_PZC, C_diff, and parabola curvature")
+    ml_psc.add_argument("slab", help="Metal symbol or POSCAR/CONTCAR path")
+    ml_psc.add_argument("--adsorbate", default="clean")
+    ml_psc.add_argument("--facet", default="111")
+    ml_psc.add_argument("--coverage", type=float, default=0.0)
+
     ml_scf = ml_sub.add_parser("diagnose-scf", help="Diagnose VASP OSZICAR SCF sloshing & remaining electronic steps")
     ml_scf.add_argument("oszicar", help="Path to OSZICAR file or VASP calculation directory")
     ml_scf.add_argument("--nelm", type=int, default=60)
@@ -340,6 +346,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif args.cmd == "ml":
         if args.ml_cmd == "predict-ads":
             print(json.dumps(dft.predict_adsorption(args.slab, args.adsorbate, facet=args.facet), indent=2))
+        elif args.ml_cmd == "predict-sc":
+            print(
+                json.dumps(
+                    dft.predict_surface_charging(
+                        args.slab, adsorbate=args.adsorbate, facet=args.facet, coverage_ml=args.coverage
+                    ),
+                    indent=2,
+                )
+            )
         elif args.ml_cmd == "diagnose-scf":
             print(json.dumps(dft.diagnose_scf(args.oszicar, nelm=args.nelm, ediff=args.ediff), indent=2))
         elif args.ml_cmd == "parse-intent":

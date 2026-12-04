@@ -17,6 +17,7 @@ from chatdft.ml import (
     load_training_benchmarks,
     parse_intent_query,
     predict_adsorption_energy,
+    predict_surface_charging_params,
     score_hypothesis_alignment,
 )
 from chatdft.postprocess import (
@@ -334,6 +335,23 @@ class ChatDFT:
         device: str = "cpu",
     ) -> Dict[str, Any]:
         return predict_adsorption_energy(slab_or_atoms, adsorbate=adsorbate, facet=facet, device=device)
+
+    @staticmethod
+    def predict_surface_charging(
+        slab_or_atoms: Atoms | Path | str,
+        *,
+        adsorbate: str = "clean",
+        facet: str = "111",
+        coverage_ml: float = 0.0,
+        ionic_strength_M: float = 0.1,
+    ) -> Dict[str, Any]:
+        return predict_surface_charging_params(
+            slab_or_atoms,
+            adsorbate=adsorbate,
+            facet=facet,
+            coverage_ml=coverage_ml,
+            ionic_strength_M=ionic_strength_M,
+        )
 
     @staticmethod
     def score_hypothesis(
