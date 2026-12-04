@@ -1,1 +1,1 @@
-"""ChatDFT Streamlit UI package."""
+"""ChatDFT Streamlit client package."""
