@@ -1,30 +1,19 @@
-.PHONY: demo benchmark showcase figures test ui install clean help
+.PHONY: install test lint ui serve connect-test
 
-help:  ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
-		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}'
+install:
+	pip install -e ".[ssh,ui,dev]"
 
-demo:  ## Run interactive demo (no database needed)
-	python demo.py
+test:
+	pytest -v
 
-benchmark:  ## Run full benchmark suite (7 figures)
-	python demo.py --benchmark
+lint:
+	ruff check chatdft server client tests
 
-showcase:  ## Generate all showcase figures (15 figures)
-	python -m science.benchmarks.showcase
-
-figures: benchmark showcase  ## Generate ALL figures (22 total)
-	@echo "All figures saved to figures/"
-
-test:  ## Run all tests
-	pytest tests/ -v --tb=short
-
-ui:  ## Launch Streamlit web interface
+ui:
 	streamlit run client/app.py
 
-install:  ## Install all dependencies
-	pip install -e ".[dev,docs]"
+serve:
+	uvicorn server.main:app --reload --port 8000
 
-clean:  ## Remove generated files
-	rm -rf figures/ results/ __pycache__ .pytest_cache
-	find . -name '*.pyc' -delete
+connect-test:
+	python -m chatdft.cli connect test hoffman2

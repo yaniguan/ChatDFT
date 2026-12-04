@@ -1,12 +1,17 @@
-# chatdft — Python SDK for scientists
-# Usage:
-#   from chatdft import ChatDFT
-#   dft = ChatDFT()
-#   result = dft.run("CO adsorption on Pt(111)")
-#   print(result.poscar)
-#   print(result.incar)
+"""ChatDFT 2.0 core package."""
 
-from chatdft.sdk import ChatDFT, DFTResult
+from chatdft.config import ConnectionManager, ConnectionProfile
+from chatdft.sdk import ChatDFT
+from chatdft.storage import JobRecord, ProjectStore, SurfaceChargingFit
 
-__all__ = ["ChatDFT", "DFTResult"]
-__version__ = "0.4.0"
+__version__ = "2.0.0"
+
+__all__ = [
+    "ChatDFT",
+    "ConnectionManager",
+    "ConnectionProfile",
+    "ProjectStore",
+    "JobRecord",
+    "SurfaceChargingFit",
+    "__version__",
+]

@@ -1,0 +1,122 @@
+default_connection: hoffman2
+
+connections:
+  hoffman2:
+    type: cluster
+    description: "UCLA Hoffman2 Cluster (Shared UGE Queue, up to 24h)"
+    host: hoffman2.idre.ucla.edu
+    user: yaniguan
+    port: 22
+    scheduler: uge
+    remote_base: /u/scratch/y/yaniguan/chatdft
+    project_base: /u/project/sautet/yaniguan/chatdft
+    pe: "dc*"
+    ntasks: 32
+    h_data: "4G"
+    h_vmem: "16G"
+    walltime: "24:00:00"
+    highp: false
+    exclusive: false
+    modules_init: /u/local/Modules/default/init/modules.sh
+    modules:
+      - intel/17.0.7
+    conda_env: /u/home/y/yaniguan/miniconda3/envs/ase
+    vasp_pp_path: /u/home/y/yaniguan/vasp/mypps
+    vasp_bin: /u/home/y/yaniguan/vasp_std_vtst_sol
+    bader_bin: /u/home/y/yaniguan/forsub/bader_pzc/bader
+    chgsum_bin: /u/home/y/yaniguan/forsub/bader_pzc/chgsum.pl
+    lobster_bin: /u/home/y/yaniguan/software/lobster-5.0.0/lobster-5.0.0
+    vaspkit_bin: /u/project/sautet/yaniguan/vaspkit.1.3.5/bin/vaspkit
+    env_vars:
+      OMP_NUM_THREADS: "1"
+      OMP_NUM_THREAD: "1"
+      I_MPI_COMPATIBILITY: "4"
+
+  hoffman2-highp:
+    type: cluster
+    description: "UCLA Hoffman2 Sautet Group Dedicated Nodes (highp, up to 14d)"
+    host: hoffman2.idre.ucla.edu
+    user: yaniguan
+    port: 22
+    scheduler: uge
+    remote_base: /u/scratch/y/yaniguan/chatdft
+    project_base: /u/project/sautet/yaniguan/chatdft
+    pe: "dc*"
+    ntasks: 32
+    h_data: "4G"
+    h_vmem: "16G"
+    walltime: "72:00:00"
+    highp: true
+    exclusive: true
+    modules_init: /u/local/Modules/default/init/modules.sh
+    modules:
+      - intel/17.0.7
+    conda_env: /u/home/y/yaniguan/miniconda3/envs/ase
+    vasp_pp_path: /u/home/y/yaniguan/vasp/mypps
+    vasp_bin: /u/home/y/yaniguan/vasp_std_vtst_sol
+    bader_bin: /u/home/y/yaniguan/forsub/bader_pzc/bader
+    chgsum_bin: /u/home/y/yaniguan/forsub/bader_pzc/chgsum.pl
+    lobster_bin: /u/home/y/yaniguan/software/lobster-5.0.0/lobster-5.0.0
+    vaspkit_bin: /u/project/sautet/yaniguan/vaspkit.1.3.5/bin/vaspkit
+    env_vars:
+      OMP_NUM_THREADS: "1"
+      OMP_NUM_THREAD: "1"
+      I_MPI_COMPATIBILITY: "4"
+
+  slurm-template:
+    type: cluster
+    description: "Generic SLURM HPC Cluster (Perlmutter / Stampede / Bridges)"
+    host: login.cluster.edu
+    user: yaniguan
+    port: 22
+    scheduler: slurm
+    account: ""
+    partition: compute
+    qos: regular
+    remote_base: /scratch/yaniguan/chatdft
+    nodes: 1
+    ntasks: 32
+    walltime: "24:00:00"
+    modules: []
+    conda_env: ~/miniconda3/envs/ase
+    vasp_pp_path: ~/vasp/mypps
+    vasp_bin: vasp_std
+
+  cloud-ssh-template:
+    type: cloud
+    description: "Cloud VM via SSH (AWS EC2 / GCP / Lambda / Bastion)"
+    host: 127.0.0.1
+    user: ubuntu
+    port: 22
+    identity_file: ""
+    proxy_jump: ""
+    remote_base: /home/ubuntu/chatdft_runs
+    ntasks: 16
+    conda_env: ~/miniconda3/envs/ase
+    vasp_pp_path: ~/vasp/mypps
+    vasp_bin: vasp_std
+    container_runtime: ""
+    container_image: ""
+
+  k8s-template:
+    type: k8s
+    description: "Kubernetes Batch Job Runner (EKS / GKE / On-Prem K8s)"
+    kubeconfig: ~/.kube/config
+    context: ""
+    namespace: dft-jobs
+    image: ghcr.io/yaniguan/vasp-ase-runner:latest
+    pvc_name: dft-shared-pvc
+    pvc_mount_path: /workspace
+    cpu_request: "16"
+    cpu_limit: "32"
+    memory_request: "32Gi"
+    memory_limit: "64Gi"
+    gpu_limit: "0"
+    ntasks: 16
+    ttl_seconds_after_finished: 86400
+
+  local:
+    type: local
+    description: "Local Staging & Fast Dry-Run / ASE EMT Sandbox"
+    work_base: ./local_runs
+    execute_emt: false
