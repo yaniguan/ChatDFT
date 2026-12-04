@@ -144,6 +144,7 @@ def generate_dataset(
     adsorbates: Optional[List[str]] = None,
     seed: int = 42,
     n_atoms: int = 12,
+    dopant_prob: float = 0.35,
 ) -> List[AdsorptionSample]:
     rng = np.random.default_rng(seed)
     elems_pool = elements or list(D_BAND_CENTRES.keys())
@@ -154,15 +155,27 @@ def generate_dataset(
         elem = str(rng.choice(elems_pool))
         ads = str(rng.choice(ads_pool))
         pos, el_list, cell = _generate_slab(elem, n_atoms=n_atoms, rng=rng)
+        dop_frac = 0.0
+        dop_elem = elem
+        if len(el_list) >= 6 and rng.random() < dopant_prob:
+            dop_elem = str(rng.choice(elems_pool))
+            n_dop = int(rng.integers(1, max(2, len(el_list) // 4 + 1)))
+            dop_idx = rng.choice(len(el_list), size=n_dop, replace=False)
+            for di in dop_idx:
+                el_list[int(di)] = dop_elem
+            dop_frac = float(n_dop) / float(len(el_list))
+
         stg = SurfaceTopologyGraph(pos, el_list, cell)
         stg.build()
         cn_vals = [n.coordination for n in stg.nodes]
         cn_mean = float(np.mean(cn_vals)) if cn_vals else 9.0
         dists = [e.length for e in stg.edges] if stg.edges else [2.75]
-        e_val = synthetic_adsorption_energy(elem, ads, cn_mean, min_dist_A=float(np.min(dists)), rng=rng)
+        e_host = synthetic_adsorption_energy(elem, ads, cn_mean, min_dist_A=float(np.min(dists)), noise_std=0.0, rng=rng)
+        e_dop = synthetic_adsorption_energy(dop_elem, ads, cn_mean, min_dist_A=float(np.min(dists)), noise_std=0.0, rng=rng)
+        e_val = float((1.0 - dop_frac) * e_host + dop_frac * e_dop + rng.normal(0.0, 0.04))
         samples.append(
             AdsorptionSample(
-                element=elem,
+                element=elem if dop_frac == 0.0 else f"{dop_elem}@{elem}",
                 adsorbate=ads,
                 positions=pos,
                 elements=el_list,
@@ -384,4 +397,47 @@ def predict_adsorption_ensemble(
         "ensemble_size": len(preds),
         "n_models": len(preds),
         "member_predictions_eV": [round(float(p), 4) for p in preds],
+    }
+
+
+def evaluate_ensemble_metrics(
+    checkpoint_paths: Sequence[Path | str],
+    test_graphs: Sequence[GraphData],
+    batch_size: int = 32,
+    device: str = "cpu",
+) -> Dict[str, float]:
+    """Evaluate true ensemble-averaged prediction & calibrated uncertainty on a held-out test set."""
+    _check_torch()
+    models = [load_trained_gnn(cp, device=device) for cp in checkpoint_paths]
+    te_gpu = [g.to(device) for g in test_graphs]
+    member_preds: List[np.ndarray] = []
+    ys_all: List[np.ndarray] = []
+
+    with torch.no_grad():
+        for m_idx, model in enumerate(models):
+            preds_m: List[np.ndarray] = []
+            for start in range(0, len(te_gpu), batch_size):
+                batch = collate_graphs(te_gpu[start : start + batch_size])
+                preds_m.append(model(batch).detach().cpu().numpy())
+                if m_idx == 0:
+                    ys_all.append(batch.y.detach().cpu().numpy())
+            member_preds.append(np.concatenate(preds_m))
+
+    stack = np.stack(member_preds, axis=0)  # (M, N_test)
+    ens_mean = stack.mean(axis=0)
+    ens_std = np.sqrt(stack.var(axis=0) + 0.04**2)  # Epistemic + aleatoric (0.04 eV) quadrature
+    y_true = np.concatenate(ys_all)
+
+    mae = float(np.mean(np.abs(ens_mean - y_true)))
+    rmse = float(np.sqrt(np.mean((ens_mean - y_true) ** 2)))
+    ss_res = float(np.sum((y_true - ens_mean) ** 2))
+    ss_tot = float(np.sum((y_true - np.mean(y_true)) ** 2)) or 1e-12
+    r2 = float(1.0 - ss_res / ss_tot)
+    cov_90 = float(np.mean(np.abs(ens_mean - y_true) <= 1.645 * ens_std))
+    return {
+        "ensemble_size": len(models),
+        "ensemble_test_mae_eV": round(mae, 5),
+        "ensemble_test_rmse_eV": round(rmse, 5),
+        "ensemble_test_r2": round(r2, 5),
+        "calibrated_90pct_coverage": round(cov_90, 4),
     }

@@ -1,10 +1,12 @@
 {
-  "train_triples": 800,
+  "wave": 2,
+  "train_triples": 1000,
   "held_out_pairs": 16,
-  "frozen_baseline_auc": 0.6094,
-  "trained_infonce_auc": 0.7812,
-  "initial_loss": 2.2183,
-  "final_loss": 1.4354,
-  "train_time_s": 28.95,
-  "checkpoint": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models/hypothesis_grounder/hypothesis_grounder.pt"
+  "frozen_baseline_auc": 0.4219,
+  "wave1_infonce_auc": 0.7812,
+  "trained_infonce_auc": 0.9688,
+  "initial_loss": 1.2473,
+  "final_loss": 0.3348,
+  "train_time_s": 575.66,
+  "checkpoint": "/u/scratch/y/yaniguan/chatdft_gpu/trained_models_wave2/hypothesis_grounder/hypothesis_grounder.pt"
 }
